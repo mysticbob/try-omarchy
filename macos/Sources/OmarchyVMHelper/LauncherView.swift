@@ -19,6 +19,7 @@ struct LauncherActions {
     var configureNetwork: () -> Void = {}
     var configurePortForwarding: () -> Void = {}
     var configureResources: () -> Void = {}
+    var setVideoAcceleration: (Bool) -> Void = { _ in }
     var manageStorage: () -> Void = {}
     var openStorageLocation: () -> Void = {}
     var setImmersive: (Bool) -> Void = { _ in }
@@ -258,7 +259,10 @@ private struct HomePane: View {
                     SettingRow(
                         icon: SettingIcon("display.2", .blue),
                         title: "All Displays",
-                        detail: [StartMenuPresentation.displaysDetail(isEnabled: state.usesAllDisplays)]
+                        detail: [StartMenuPresentation.displaysDetail(
+                            isEnabled: state.usesAllDisplays,
+                            displaysHaveSeparateSpaces: state.displaysHaveSeparateSpaces
+                        )]
                     ) {
                         LauncherSwitch("All Displays", isOn: state.usesAllDisplays, set: actions.setUsesAllDisplays)
                     }
@@ -422,8 +426,10 @@ private struct PermissionsSection: View {
         Section {
             SettingRow(
                 icon: SettingIcon("accessibility", .blue),
-                title: "Accessibility",
-                detail: [state.accessibility.detail]
+                title: state.accessibilityTitle,
+                detail: state.accessibility.detailLines ?? [state.accessibility.detail],
+                detailLineLimit: nil,
+                warning: state.accessibility.warning
             ) {
                 PermissionControl(presentation: state.accessibility, action: actions.accessibilityAction)
             }
@@ -450,7 +456,7 @@ private struct PermissionsSection: View {
                 )
             }
         } footer: {
-            SectionNote("Microphone and camera are optional. Change these anytime in System Settings › Privacy & Security.")
+            SectionNote(state.permissionsFooter)
         }
     }
 }
@@ -468,8 +474,10 @@ private struct PermissionRows: View {
             case .accessibility:
                 SettingRow(
                     icon: SettingIcon("keyboard.fill", .blue),
-                    title: "Accessibility",
-                    detail: ["Use Super shortcuts and your full Mac keyboard inside Omarchy."]
+                    title: state.accessibilityTitle,
+                    detail: state.accessibility.detailLines ?? [state.accessibility.detail],
+                    detailLineLimit: nil,
+                    warning: state.accessibility.warning
                 ) {
                     PermissionControl(presentation: state.accessibility, action: actions.accessibilityAction)
                 }
@@ -531,7 +539,7 @@ private struct PermissionPromptSheet: View {
             .formStyle(.grouped)
             .scrollDisabled(true)
             .scrollContentBackground(.hidden)
-            .frame(height: 230)
+            .fixedSize(horizontal: false, vertical: true)
 
             HStack {
                 Button("Cancel", action: actions.dismissPermissionPrompt)
@@ -576,13 +584,14 @@ private struct WhatsNewSheet: View {
                 Section {
                     ForEach(WhatsNew.items) { item in
                         SettingRow(icon: SettingIcon(item.symbol, item.color), title: item.title,
-                                   detail: [detail(for: item)]) {
-                            if item.setting == .allDisplays {
-                                LauncherSwitch("All Displays", isOn: state.immersive && state.usesAllDisplays) { isOn in
-                                    // All Displays works in Immersive Mode only.
-                                    if isOn, !state.immersive { actions.setImmersive(true) }
-                                    actions.setUsesAllDisplays(isOn)
-                                }
+                                   badge: item.badge, detail: [item.detail], detailLineLimit: nil) {
+                            if item.setting == .videoAcceleration {
+                                LauncherSwitch(
+                                    "Video Acceleration",
+                                    isOn: state.videoAcceleration,
+                                    set: actions.setVideoAcceleration
+                                )
+                                .disabled(!state.settingsEnabled)
                             }
                         }
                     }
@@ -605,11 +614,6 @@ private struct WhatsNewSheet: View {
             .padding(.bottom, 20)
         }
         .frame(width: 520)
-    }
-
-    private func detail(for item: WhatsNew.Item) -> String {
-        guard item.setting == .allDisplays, !state.immersive else { return item.detail }
-        return item.detail + " Turning it on also turns on Immersive Mode."
     }
 }
 
@@ -740,6 +744,20 @@ private struct VirtualMachineSection: View {
                     .disabled(!state.settingsEnabled)
             }
 
+            SettingRow(
+                icon: SettingIcon("film", .indigo),
+                title: "Video Acceleration",
+                badge: "Beta",
+                detail: [StartMenuPresentation.videoAccelerationDetail(isEnabled: state.videoAcceleration)]
+            ) {
+                LauncherSwitch(
+                    "Video Acceleration",
+                    isOn: state.videoAcceleration,
+                    set: actions.setVideoAcceleration
+                )
+                .disabled(!state.settingsEnabled)
+            }
+
             if let storage = state.storage {
                 SettingRow(
                     icon: SettingIcon(storage.isExternal ? "externaldrive.fill" : "internaldrive.fill", .gray),
@@ -773,7 +791,7 @@ private struct VirtualMachineSection: View {
                 }
             }
         } footer: {
-            SectionNote("Resource changes apply the next time Omarchy starts. Omarchy updates itself inside the VM with omarchy update.")
+            SectionNote("Changes apply the next time Omarchy starts. Omarchy updates itself inside the VM with omarchy update.")
         }
     }
 }
@@ -808,7 +826,10 @@ private struct StartupSection: View {
                 SettingRow(
                     icon: SettingIcon("display.2", .blue),
                     title: "All Displays",
-                    detail: [StartMenuPresentation.displaysDetail(isEnabled: state.usesAllDisplays)]
+                    detail: [StartMenuPresentation.displaysDetail(
+                        isEnabled: state.usesAllDisplays,
+                        displaysHaveSeparateSpaces: state.displaysHaveSeparateSpaces
+                    )]
                 ) {
                     LauncherSwitch("All Displays", isOn: state.usesAllDisplays, set: actions.setUsesAllDisplays)
                 }
