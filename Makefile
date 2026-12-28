@@ -38,8 +38,8 @@ help:
 	  '  make test-guest-install  Install, upgrade and remove the guest package (Docker, network)' \
 	  '  make test-kit       Check the kit make kit built (KIT_DIR=DIR checks another)' \
 	  '  make test-app-updates  Check the updater in the built app (UPDATES_APP=APP checks another)' \
-  '  make test-app-install  Update a copy of an ad hoc production app with Sparkle (APP_UPDATE_VM=DIR with its VM running)' \
-  '  make e2e            Boot a disposable VM in the app and check it end to end' \
+	  '  make test-app-install  Update a copy of an ad hoc production app with Sparkle (APP_UPDATE_VM=DIR with its VM running)' \
+	  '  make e2e            Boot a disposable VM in the app and check it end to end' \
 	  '  make build          Build only changed guest, runtime, and app inputs' \
 	  '  make build FORCE=1  Rebuild every component (the guest takes the newest Omarchy edge)' \
 	  '  make refresh        Rebuild the factory from the latest Omarchy edge, then build' \
@@ -96,11 +96,13 @@ test-contracts:
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-cocoa-host-keys.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-cocoa-host-shortcuts.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-cocoa-release-key.py"
+	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-cocoa-side-buttons.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-cocoa-media-keys.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-cocoa-korean-caps-lock.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-cocoa-minimum-guest-size.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-cocoa-no-app-nap.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-cocoa-notch.py"
+	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-cocoa-fullscreen-launch.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-cocoa-product-identity.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-cocoa-pointer-mapping.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-audio-runtime-patches.py"
@@ -114,6 +116,8 @@ test-contracts:
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-hvf-memory-reclaim.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-hvf-mapped-sections.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-runtime-capabilities.py"
+	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-virgl-videotoolbox.py"
+	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-virgl-source-verification.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/macos/Tests/test-virtio-pinch.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/tests/test-build-cache.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/tests/test-factory-freshness.py"
@@ -128,8 +132,8 @@ test-contracts:
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/tests/test-package-dmg.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/tests/test-split-factory-image.py"
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/tests/test-pack-app-icon.py"
-	@$(ROOT)/macos/Tests/macos-compatibility.test.sh
-	@$(ROOT)/macos/Tests/runtime-relocation.test.sh
+	@"$(ROOT)/macos/Tests/macos-compatibility.test.sh"
+	@"$(ROOT)/macos/Tests/runtime-relocation.test.sh"
 
 test-guest:
 	@PYTHONDONTWRITEBYTECODE=1 python3 "$(ROOT)/guest/package/tests/test_package.py"
@@ -180,8 +184,8 @@ test-guest-install:
 	@"$(ROOT)/guest/tests/package-check.sh" --base "$(BASE)" --cache "$(ROOT)/.build/pacman-cache"
 
 test-swift:
-	@mkdir -p $(ROOT)/macos/.build/module-cache/swift $(ROOT)/macos/.build/module-cache/clang
-	@cd $(ROOT)/macos && SWIFT_MODULECACHE_PATH=$(ROOT)/macos/.build/module-cache/swift CLANG_MODULE_CACHE_PATH=$(ROOT)/macos/.build/module-cache/clang swift test --disable-sandbox
+	@mkdir -p "$(ROOT)/macos/.build/module-cache/swift" "$(ROOT)/macos/.build/module-cache/clang"
+	@cd "$(ROOT)/macos" && SWIFT_MODULECACHE_PATH="$(ROOT)/macos/.build/module-cache/swift" CLANG_MODULE_CACHE_PATH="$(ROOT)/macos/.build/module-cache/clang" swift test --disable-sandbox
 
 test-shell: $(SHELL_TEST_TARGETS)
 
@@ -240,13 +244,13 @@ refresh:
 	@$(MAKE) --no-print-directory build
 
 run: app
-	@$(ROOT)/macos/open-qemu-gpu.sh
+	@"$(ROOT)/macos/open-qemu-gpu.sh"
 
 run-ephemeral: app
-	@$(ROOT)/macos/open-qemu-gpu.sh --ephemeral
+	@"$(ROOT)/macos/open-qemu-gpu.sh" --ephemeral
 
 reset: app
-	@$(ROOT)/macos/open-qemu-gpu.sh --reset-storage
+	@"$(ROOT)/macos/open-qemu-gpu.sh" --reset-storage
 
 version-preflight:
 	@python3 "$(ROOT)/scripts/app_version.py" --root "$(ROOT)" --require-release
@@ -258,7 +262,7 @@ package-preflight: version-preflight
 package: package-preflight
 	@python3 "$(ROOT)/scripts/appcast.py" --root "$(ROOT)" --check-key
 	@$(MAKE) --no-print-directory guest runtime firmware
-	@$(ROOT)/macos/build-app.sh \
+	@"$(ROOT)/macos/build-app.sh" \
 	  --configuration production \
 	  --dmg \
 	  --kit \

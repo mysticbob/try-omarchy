@@ -1,5 +1,4 @@
 import AppKit
-import ApplicationServices
 import Darwin
 import Foundation
 
@@ -57,6 +56,7 @@ final class VMApplicationController: NSObject, NSApplicationDelegate {
     private let networkStore: VMNetworkPreferenceStore
     private let fullscreenPreferenceStore: FullscreenPreferenceStore
     private let keyboardRoutingPreferenceStore: KeyboardRoutingPreferenceStore
+    private let videoAccelerationPreferenceStore: VideoAccelerationPreferenceStore
     private let startupPreferenceStore: StartupPreferenceStore
     private let resourcePreferenceStore: VMResourcePreferenceStore
     private let resourceLimits: VMResourceLimits
@@ -130,6 +130,7 @@ final class VMApplicationController: NSObject, NSApplicationDelegate {
         self.networkStore = VMNetworkPreferenceStore(storage: vmSettings)
         self.fullscreenPreferenceStore = FullscreenPreferenceStore(storage: vmSettings)
         self.keyboardRoutingPreferenceStore = KeyboardRoutingPreferenceStore(storage: vmSettings)
+        self.videoAccelerationPreferenceStore = VideoAccelerationPreferenceStore(storage: vmSettings)
         self.startupPreferenceStore = startupPreferenceStore
         self.resourcePreferenceStore = VMResourcePreferenceStore(storage: vmSettings)
         self.resourceLimits = resourceLimits
@@ -284,7 +285,7 @@ final class VMApplicationController: NSObject, NSApplicationDelegate {
         let initialResetRequested = initialArguments.first.map(resetOptions.contains) ?? false
         let canResetStorage = initialArguments.first != QEMUGPUStorageOption.ephemeral.rawValue
         let startMenu = StartMenuWindow(
-            accessibilityStatus: { AXIsProcessTrusted() },
+            accessibilityStatus: { AccessibilityTrust.state() },
             microphoneStatus: { MicrophonePreflight.authorizationState() },
             cameraStatus: { CameraPreflight.authorizationState() },
             requestAccessibility: { [weak self] in
@@ -367,6 +368,12 @@ final class VMApplicationController: NSObject, NSApplicationDelegate {
             saveResources: { [weak self] resources in
                 self?.resourcePreferenceStore.save(resources)
             },
+            videoAcceleration: { [weak self] in
+                self?.videoAccelerationPreferenceStore.load().isEnabled ?? false
+            },
+            setVideoAcceleration: { [weak self] isEnabled in
+                self?.videoAccelerationPreferenceStore.save(VideoAccelerationPreferences(isEnabled: isEnabled))
+            },
             networkPreferences: { [weak self] in self?.resolvedNetworkPreferences() ?? VMNetworkPreferences() },
             saveNetworkPreferences: { [weak self] preferences in
                 do { try self?.networkStore.save(preferences); return nil }
@@ -405,6 +412,7 @@ final class VMApplicationController: NSObject, NSApplicationDelegate {
             usesAllDisplays: { [weak self] in
                 self?.fullscreenPreferenceStore.load().usesAllDisplays ?? false
             },
+            displaysHaveSeparateSpaces: { NSScreen.screensHaveSeparateSpaces },
             setUsesAllDisplays: { [weak self] usesAllDisplays in
                 guard let store = self?.fullscreenPreferenceStore else { return }
                 var preferences = store.load()
@@ -490,7 +498,7 @@ final class VMApplicationController: NSObject, NSApplicationDelegate {
             }
             if isDisposable { _ = try disposableWorkspace.prepare() }
             let accessibilityDecision = AccessibilityLaunchDecision.make(
-                for: AXIsProcessTrusted() ? .authorized : .unavailable
+                for: AccessibilityAuthorizationState(trustState: AccessibilityTrust.state())
             )
             if let warning = accessibilityDecision.warning {
                 fputs("[input-bridge] \(warning)\n", stderr)
@@ -580,6 +588,7 @@ final class VMApplicationController: NSObject, NSApplicationDelegate {
         try? networkStore.save(VMNetworkPreferences())
         fullscreenPreferenceStore.save(.defaults)
         keyboardRoutingPreferenceStore.save(.defaults)
+        videoAccelerationPreferenceStore.save(.defaults)
         resourcePreferenceStore.clear()
         if let root = startupPreferenceRoot() {
             try? startupPreferenceStore.save(false, storageRoot: root)
@@ -710,7 +719,11 @@ final class VMApplicationController: NSObject, NSApplicationDelegate {
             preferences: resolvedResources(),
             limits: resourceLimits
         )
-        let language = LanguageLaunchConfiguration.make(baseEnvironment: resources.environment)
+        let video = VideoAccelerationLaunchConfiguration.make(
+            baseEnvironment: resources.environment,
+            preferences: videoAccelerationPreferenceStore.load()
+        )
+        let language = LanguageLaunchConfiguration.make(baseEnvironment: video.environment)
         var storageEnvironment = language.environment
         if let directory = disposableWorkspace.directory {
             storageEnvironment[StorageLocationPolicy.environmentKey] = directory.path
@@ -1135,16 +1148,13 @@ final class VMApplicationController: NSObject, NSApplicationDelegate {
     }
 
     private func requestOptionalAccessibilityPermission() {
-        guard !AXIsProcessTrusted() else { return }
-        // A replacement app can leave a disabled TCC row tied to the old
-        // code signature. Reset only our own decision so the prompt below
-        // registers the executable that is installed now.
+        guard !AccessibilityTrust.isTrustedForAllApplications() else { return }
+        // A replacement app or per-app grant can leave a stale TCC row tied to
+        // an older signature or selected-apps scope. Reset only our own entries
+        // so the prompt registers the installed executable for all applications.
         _ = AccessibilityPermissionRepair.resetStaleEntry()
-        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        _ = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
-        guard let settingsURL = URL(
-            string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-        ) else { return }
+        _ = AccessibilityTrust.promptForAllApplications()
+        let settingsURL = AccessibilityTrust.settingsURL
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
             NSWorkspace.shared.open(settingsURL)
         }
