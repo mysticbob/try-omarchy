@@ -150,6 +150,7 @@ def component_files(root: Path, component: str) -> list[Path]:
             root / "macos/qemu-hvf-lockdown.entitlements",
             root / "macos/runtime-files.txt",
             root / "macos/verify-macos-compatibility.sh",
+            root / "macos/verify-tar-tree.py",
         ]
         paths.extend(regular_files(root / "macos/isolated-net-helper"))
         paths.extend(regular_files(root / "macos/patches"))
